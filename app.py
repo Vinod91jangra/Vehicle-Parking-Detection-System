@@ -1,13 +1,13 @@
 import streamlit as st
 import cv2
-import tensorflow as tf
 import numpy as np
 import base64
+from tflite_runtime.interpreter import Interpreter
 
-# ✅ Load TFLite model
+# -------------------- Load Model --------------------
 @st.cache_resource
 def load_model():
-    interpreter = tf.lite.Interpreter(model_path="model.tflite")
+    interpreter = Interpreter(model_path="model.tflite")
     interpreter.allocate_tensors()
     return interpreter
 
@@ -16,17 +16,24 @@ interpreter = load_model()
 input_details = interpreter.get_input_details()
 output_details = interpreter.get_output_details()
 
-# Preprocessing
+# -------------------- Image Preprocessing --------------------
 def process_images(image):
-    image = tf.convert_to_tensor(image, dtype=tf.float32)
-    image = tf.image.per_image_standardization(image)
-    image = tf.image.resize(image, (227, 227))
+    # Resize
+    image = cv2.resize(image, (227, 227))
+
+    # Convert to float
+    image = image.astype(np.float32)
+
+    # Standardization (same logic as TF)
+    mean = np.mean(image)
+    std = np.std(image) if np.std(image) > 0 else 1
+    image = (image - mean) / std
+
     return image
 
-# Prediction
+# -------------------- Prediction --------------------
 def predict_parking_occupancy(image):
     img = process_images(image)
-    img = np.array(img, dtype=np.float32)
     img = np.expand_dims(img, axis=0)
 
     interpreter.set_tensor(input_details[0]['index'], img)
@@ -36,7 +43,7 @@ def predict_parking_occupancy(image):
 
     return "Full" if prediction[0][0] < 0.5 else "Free"
 
-# Background
+# -------------------- Background --------------------
 def get_base64_of_bin_file(bin_file):
     with open(bin_file, 'rb') as f:
         return base64.b64encode(f.read()).decode()
@@ -53,9 +60,9 @@ def set_background(img_file):
         </style>
     """, unsafe_allow_html=True)
 
+# -------------------- UI --------------------
 set_background('car.png')
 
-# UI
 st.title("🚗 Car Parking Occupancy Prediction")
 st.markdown("### Upload image to check parking availability")
 
